@@ -482,15 +482,32 @@ fn process_input(
                 }
             }
             FnRead::Resync => {
-                let pressed = function.pressed().map_err(|_| ServiceError::Input)?;
-                if let Some(frame) = input_state.set_fn_pressed(origin.elapsed(), pressed)
-                    && let Some(active) = connection.as_mut()
-                {
-                    active.queue_input(&frame, dimensions);
-                }
+                reconcile_fn_state(function, input_state, connection, dimensions, origin)?;
             }
             FnRead::Idle => {}
         }
+    } else {
+        // A key remapper (keyd, kmonad, Toshy/xwaykeyz, ...) may hold an
+        // exclusive EVIOCGRAB on the keyboard. The kernel then stops
+        // delivering its events to this reader, but keeps the key state
+        // current, so reconcile Fn from that state on every idle wake.
+        reconcile_fn_state(function, input_state, connection, dimensions, origin)?;
+    }
+    Ok(())
+}
+
+fn reconcile_fn_state(
+    function: &TouchBarFnInput,
+    input_state: &mut InputState,
+    connection: &mut Option<Connection>,
+    dimensions: DisplayDimensions,
+    origin: Instant,
+) -> Result<(), ServiceError> {
+    let pressed = function.pressed().map_err(|_| ServiceError::Input)?;
+    if let Some(frame) = input_state.set_fn_pressed(origin.elapsed(), pressed)
+        && let Some(active) = connection.as_mut()
+    {
+        active.queue_input(&frame, dimensions);
     }
     Ok(())
 }
